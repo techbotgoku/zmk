@@ -1,12 +1,12 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-if [ -f lily58/left.gif ] && [ -f lily58/right.gif ]; then
-    python3 lily58/convert.py lily58/left.gif lily58/right.gif
-elif [ -f lily58/left.gif ] || [ -f lily58/right.gif ]; then
-    echo "Supply both left.gif and right.gif" >&2
-    exit 1
-fi
+for image in lily58/*.gif; do
+    if [ -f "$image" ]; then
+        python3 lily58/convert.py
+        break
+    fi
+done
 for half in left right; do
     west build -p always -s app -d "build-$half" -b nice_nano -- \
         -DSHIELD="lily58_$half nice_view_adapter nice_view" \

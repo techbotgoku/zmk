@@ -5,7 +5,7 @@ from bisect import bisect_right
 import sys
 
 root = Path(__file__).resolve().parent.parent
-output = root / 'app/boards/shields/nice_view/lily58_art.h'
+output = root / 'app/boards/shields/nice_view'
 
 def frames(path, height):
     with Image.open(path) as gif:
@@ -73,9 +73,29 @@ static inline bool source_pixel(unsigned ms, int x, int y, unsigned speed) {{
 }}
 """
 
+def convert(side, path):
+    height, top = (110, 18) if side == 'left' else (160, 0)
+    header = output / f'lily58_{side}.h'
+    header.write_text('#pragma once\n' + encode(path, height, top))
+
 if __name__ == '__main__':
-    if len(sys.argv)!=3:
-        raise SystemExit('Usage: python3 lily58/convert.py left.gif right.gif')
-    left, right = map(Path,sys.argv[1:])
-    output.write_text('#pragma once\n#if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)\n'
-                      + encode(left,110,18) + '#else\n' + encode(right,160,0) + '#endif\n')
+    folder = root / 'lily58'
+    if len(sys.argv) == 3:
+        sources = dict(zip(('left', 'right'), map(Path, sys.argv[1:])))
+    elif len(sys.argv) == 1:
+        sources = {}
+        for side, names in {
+            'left': ['left.gif', 'dfscbpz-657bc8d6-1e9d-42e1-9647-8393056afe34.gif',
+                     'goku_2(2).gif', 'goku_2.gif'],
+            'right': ['right.gif', 'dfrmrmv-79636a1e-cc4f-43d5-90fb-8ba1b813805a.gif']
+        }.items():
+            for name in names:
+                if (folder / name).is_file():
+                    sources[side] = folder / name
+                    break
+        if not sources:
+            raise SystemExit('Name the artwork left.gif or right.gif in lily58/')
+    else:
+        raise SystemExit('Usage: python3 lily58/convert.py [left.gif right.gif]')
+    for side, path in sources.items():
+        convert(side, path)

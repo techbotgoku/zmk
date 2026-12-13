@@ -1,8 +1,13 @@
+#pragma once
+#if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL) && __has_include("lily58_left.h")
+#include "lily58_left.h"
+#elif !IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL) && __has_include("lily58_right.h")
+#include "lily58_right.h"
+#else
 /* Adapted from techbotgoku/zmk 95baedc, balloon_map.
  * Copyright (c) 2023 Collin Hodge and The ZMK Contributors
  * SPDX-License-Identifier: MIT
  */
-#pragma once
 static const unsigned char sprite[68][18] = {
 {255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,240},
 {255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,240},
@@ -81,3 +86,5 @@ static inline bool source_pixel(unsigned ms, int x, int y, unsigned speed) {
     if (sx < 22 || sx > 117 || sy < 7 || sy > 54) return false;
     return !(sprite[sy][sx / 8] & (128 >> (sx % 8)));
 }
+
+#endif

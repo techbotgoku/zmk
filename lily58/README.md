@@ -6,7 +6,9 @@ The bottom left shows WPM. The active Bluetooth profile rises between two smalle
 
 ## Artwork
 
-The default sprite is adapted from your fork's balloon_map. To use the two requested GIFs, save the left WPM image as `lily58/left.gif` and the right animation as `lily58/right.gif`. Keep these local if you prefer. The build script automatically converts both with Pillow. To prepare just the artwork, run `python3 lily58/convert.py lily58/left.gif lily58/right.gif`. This writes the header and a first-frame PNG for each side. Commit only the generated header if you want the branch to use it without the source GIFs.
+Upload either or both GIFs to this directory. The left side accepts `left.gif`, `dfscbpz-657bc8d6-1e9d-42e1-9647-8393056afe34.gif`, `goku_2(2).gif` or `goku_2.gif`, in priority order. The right side accepts `right.gif` or `dfrmrmv-79636a1e-cc4f-43d5-90fb-8ba1b813805a.gif`. Each half independently falls back to the sprite from your fork when no generated artwork is present.
+
+Run `python3 lily58/convert.py` with Pillow to generate a header per supplied side and a preview PNG. The build script does this automatically when GIFs are present. To keep originals local, commit only the generated lily58_left.h or lily58_right.h in app/boards/shields/nice_view. Remove the corresponding generated header to restore the fallback when the GIF is absent.
 
 Each clip uses one bounding box across all frames, uniform scaling and black padding. The left art has 68 × 110 pixels between the status bars. The right gets 68 × 160 pixels. Its 3.8 second playback flips into a two-second #goku card, then returns. The two flips each last 280 ms. No network calls are made by the converter.
 

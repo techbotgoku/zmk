@@ -53,7 +53,7 @@ static inline void l58_glyph(l58_screen s,int x,int y,int code,int scale,int cli
 }
 static inline void l58_number(l58_screen s,int centre,int y,int n,int scale) {
     int digits=n>=100?3:n>=10?2:1;
-    int x=centre+(digits*4-5)*scale/2;
+    int x=centre+(digits*4-7)*scale/2;
     do { l58_glyph(s,x,y,n%10,scale,0); x-=4*scale; n/=10; } while(n);
 }
 static inline void l58_left(l58_screen s,l58_slide *a,uint32_t now,
@@ -99,7 +99,7 @@ static inline void l58_right(l58_screen s,uint32_t elapsed,l58_source read,void 
     if(d<0) d=-d;
     if(e<0) e=-e;
     if(e<d) d=e;
-    int h=d>=140?160:160*d/140, top=(160-h)/2;
+    int h=d>=140?160:160*d*(280-d)/19600, top=(160-h)/2;
     bool title=t>=3940 && t<6220;
     for(int y=0;y<160;y++) {
         int src=(y>=top && y<top+h)?(y-top)*160/h:-1;

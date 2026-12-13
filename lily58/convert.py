@@ -32,7 +32,7 @@ def frames(path, height):
         x0,y0,x1,y1 = [f(col) for col,f in zip(zip(*crops),(min,min,max,max))]
         scale = min(66/(x1-x0), (height-2)/(y1-y0))
         size = (max(1,round((x1-x0)*scale)), max(1,round((y1-y0)*scale)))
-        count = min(32,max(1,round(end/100))) if gif.n_frames>1 else 1
+        count = min(32,max(2,round(end/100))) if gif.n_frames>1 else 1
         print(path, gif.size, 'subject', (x0,y0,x1,y1), 'render', size, 'samples', count)
         for i in range(count):
             gif.seek(bisect_right(times, i*end/count))
@@ -40,10 +40,13 @@ def frames(path, height):
             base = Image.new('RGB',gif.size)
             base.paste(img,mask=img.getchannel('A'))
             gray = ImageOps.grayscale(base)
-            if gray.getpixel((0,0))>140:
+            if i == 0:
+                invert = gray.getpixel((0,0)) > 140
+            if invert:
                 gray = ImageOps.invert(gray)
             gray = gray.crop((x0,y0,x1,y1)).resize(size,Image.Resampling.LANCZOS)
-            gray = ImageOps.autocontrast(gray,cutoff=1)
+            if gif.n_frames == 1:
+                gray = ImageOps.autocontrast(gray,cutoff=1)
             canvas = Image.new('L',(68,height))
             canvas.paste(gray,((68-size[0])//2,(height-size[1])//2))
             # Fixed ordered dither avoids moving speckles between frames.
@@ -56,7 +59,11 @@ def frames(path, height):
 
 def encode(path, height, top):
     images = list(frames(path,height))
-    images[0].resize((272,height*4),Image.Resampling.NEAREST).save(path.with_suffix('.preview.png'))
+    enlarged = [im.resize((272,height*4),Image.Resampling.NEAREST) for im in images]
+    enlarged[0].save(path.with_suffix('.preview.png'))
+    enlarged[0].save(output.parents[3] / ('left-preview.gif' if top else 'right-preview.gif'),
+                     save_all=True, append_images=enlarged[1:], loop=0,
+                     duration=100 if top else round(3800/len(images)))
     data = ',\n'.join('{' + ','.join(map(str,img.tobytes())) + '}' for img in images)
     duration = 3800 if not top else len(images)*100
     return f"""

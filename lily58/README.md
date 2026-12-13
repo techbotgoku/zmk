@@ -4,11 +4,13 @@ This branch targets nice!nano v2 with the standard nice_view_adapter wiring, a l
 
 The bottom left shows WPM. The active Bluetooth profile rises between two smaller neighbours over 240 ms. The filled square beside the Bluetooth symbol means connected. Pairing and profile selection use the existing ZMK bindings.
 
+The left half responds at 20, 40, 60 and 80 WPM. The effect progresses from normal playback to crown lift, aura, lightning and full power. These effects follow typing speed in both directions. They use the same source artwork across all five stages. The active slot blinks when disconnected. The right half shows pulsing hotspot rings until the split link is established. The icon remains upright while the card flips.
+
 ## Artwork
 
-Upload either or both GIFs to this directory. The left side accepts `left.gif`, `dfscbpz-657bc8d6-1e9d-42e1-9647-8393056afe34.gif`, `goku_2(2).gif` or `goku_2.gif`, in priority order. The right side accepts `right.gif` or `dfrmrmv-79636a1e-cc4f-43d5-90fb-8ba1b813805a.gif`. Each half independently falls back to the sprite from your fork when no generated artwork is present.
+Upload both new GIFs to this directory. The left side accepts `left.gif`, `dfscbpz-657bc8d6-1e9d-42e1-9647-8393056afe34.gif`, `goku_2(2).gif` or `goku_2.gif`, in priority order. The right side accepts `right.gif` or `dfrmrmv-79636a1e-cc4f-43d5-90fb-8ba1b813805a.gif`. The paired build requires both sides. The old sprite is never substituted.
 
-Run `python3 lily58/convert.py` with Pillow to generate a header per supplied side and a preview PNG. The build script does this automatically when GIFs are present. To keep originals local, commit only the generated lily58_left.h or lily58_right.h in app/boards/shields/nice_view. Remove the corresponding generated header to restore the fallback when the GIF is absent.
+Run `python3 lily58/convert.py` with Pillow to generate a header per supplied side and a preview PNG. The build script does this automatically when GIFs are present. To keep originals local, commit only the generated lily58_left.h or lily58_right.h in app/boards/shields/nice_view. For a local build with previously generated headers, run the build script directly. The GitHub workflow expects the GIF files.
 
 Each clip uses one bounding box across all frames, uniform scaling and black padding. The left art has 68 × 110 pixels between the status bars. The right gets 68 × 160 pixels. Its 3.8 second playback flips into a two-second #goku card, then returns. The two flips each last 280 ms. No network calls are made by the converter.
 

@@ -1,6 +1,6 @@
 """Convert user GIFs to portrait 1-bit nice!view frames. Requires Pillow."""
 from pathlib import Path
-from PIL import Image, ImageChops, ImageOps
+from PIL import Image, ImageChops, ImageOps, ImageFilter
 from bisect import bisect_right
 import sys
 
@@ -51,8 +51,35 @@ def monochrome(canvas):
             bits.putpixel((x,y),255 if pixels[x,y]>52+pattern[4*(y%4)+x%4]*11 else 0)
     return bits
 
+def powered_frames(gif):
+    # The supplied animation has a clean powered-up pose at 14 and
+    # alternating hair and aura frames at 15–23. Reserve index zero for idle.
+    for index in (14, 15, 16, 17, 18, 19, 20, 21, 22):
+        gif.seek(index)
+        rgb = gif.convert('RGBA')
+        base = Image.new('RGB', gif.size)
+        base.paste(rgb, mask=rgb.getchannel('A'))
+        if index == 14:
+            crop = base.crop((222, 192, 382, 452))
+        else:
+            crop = base.crop((202, 120, 402, 444))
+        gray = ImageOps.grayscale(crop).resize((68, 110), Image.Resampling.LANCZOS)
+        bits = monochrome(gray.point(lambda v: int(255*(v/255)**0.78)))
+        if index == 14:
+            # A one-pixel light rim with a dark inner keyline separates
+            # the sprite's dark hair, gloves and boots from the background.
+            mask = gray.point(lambda v: 255 if v > 22 else 0)
+            mask = mask.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
+            outer = mask.filter(ImageFilter.MaxFilter(3))
+            rim = ImageChops.subtract(outer, mask)
+            bits.paste(255, mask=rim)
+        yield bits
+
 def frames(path, height):
     with Image.open(path) as gif:
+        if height == 110 and gif.size == (600,600) and gif.n_frames == 24:
+            yield from powered_frames(gif)
+            return
         if height == 160 and gif.size == (800,600) and gif.n_frames == 129:
             yield from portrait(gif)
             return
@@ -115,12 +142,12 @@ def encode(path, height, top):
 static const unsigned char pictures[{len(images)}][{9*height}] = {{
 {data}
 }};
-static inline bool source_pixel(unsigned ms, int x, int y, unsigned speed) {{
-    (void)speed;
+static inline bool source_pixel(unsigned ms, int x, int y, unsigned active) {{
     int row = y - {top};
-    if ({len(images)} == 1 && {top} && (ms/180)%4 == 1) row--;
+
     if (row < 0 || row >= {height}) return false;
     unsigned index = (ms % {duration}) * {len(images)} / {duration};
+    if ({top} != 0) index = active && {len(images)} > 1 ? 1 + (ms/120) % {max(1,len(images)-1)} : 0;
     return pictures[index][9*row + x/8] & (128 >> (x%8));
 }}
 """

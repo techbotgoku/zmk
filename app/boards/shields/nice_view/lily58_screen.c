@@ -2,6 +2,7 @@
 #include <zephyr/kernel.h>
 #include <lvgl.h>
 #include <zmk/display.h>
+#include <zmk/battery.h>
 #include <zmk/event_manager.h>
 #include <zmk/events/position_state_changed.h>
 #include <zephyr/sys/atomic.h>
@@ -93,11 +94,11 @@ static void pixel(void *ctx, int x, int y, bool white) {
 }
 
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
-#include <zmk/battery.h>
 #include <zmk/ble.h>
 #include <zmk/wpm.h>
 static l58_slide slide;
 static uint32_t phase, prev_ms;
+static int rate = 550; // playback speed in thousandths
 
 static void energy(l58_screen s, unsigned stage, uint32_t tick) {
     // The middle stays clear so the animation remains legible at 68 px.
@@ -134,24 +135,30 @@ static void paint(l58_screen screen, uint32_t ms) {
     bool active = typing_active();
     unsigned stage = (speed >= 20) + (speed >= 40) + (speed >= 60) + (speed >= 80);
     if (active) {
-        phase += MIN(ms - prev_ms, 100U) * (100 + 25 * stage) / 100;
+        // Share one continuous clock across the end-loop, hair and aura.
+        // Smooth WPM updates without jumping to a different animation frame.
+        int target = 550 + 12 * (int)MIN(speed, 100U);
+        rate += (target - rate) / 5;
+        phase += MIN(ms - prev_ms, 100U) * rate / 1000U;
     } else {
         // WPM decays more slowly than key activity. Keep the first pose
         // completely still, including the crown and particle effects.
         phase = 0;
+        rate = 550;
         stage = 0;
     }
     prev_ms = ms;
     for (int y = 18; y < 128; y++) {
         int row = y;
-        if (stage && y < 60) {
+        if (active && y < 66) {
             // Lift the crown gradually, anchoring the lower part of the sprite.
-            int rise = 1 + stage/2 + ((phase / 180) & 1);
-            row += (60-y) * rise / 42;
+            static const int wave[] = {0, 1, 2, 1, 0, -1, -2, -1};
+            int rise = wave[(phase / 80) % 8];
+            row += (66-y) * rise / 30;
         }
-        for (int x = 0; x < 68; x++) pixel(NULL, x, y, source_pixel(phase, x, row, speed));
+        for (int x = 0; x < 68; x++) pixel(NULL, x, y, source_pixel(phase, x, row, active));
     }
-    if (active) energy(screen, stage, phase);
+    if (active) energy(screen, MAX(1U, stage), phase);
     l58_left(screen, &slide, ms, zmk_ble_active_profile_index(), ZMK_BLE_PROFILE_COUNT,
              speed, zmk_battery_state_of_charge(), zmk_ble_active_profile_is_connected());
 }
@@ -225,13 +232,18 @@ static void paint(l58_screen screen, uint32_t ms) {
     uint32_t cycle = active ? (ms - began) % 6400U : 5000U;
     bool linked = zmk_split_bt_peripheral_is_connected();
     static bool title_drawn;
-    static unsigned last_rings;
+    static unsigned last_rings, last_battery;
+    unsigned battery = zmk_battery_state_of_charge();
     unsigned rings = linked ? 2U : (ms/360U)%3U;
-    if (!active && title_drawn && rings == last_rings) return;
+    if (!active && title_drawn && rings == last_rings && battery == last_battery) return;
     title_drawn = !active;
     last_rings = rings;
+    last_battery = battery;
     l58_right(screen, cycle, card, &cycle);
     split_hotspot(screen, ms, linked);
+    // Mask only the status badge so it is legible over the brightest frames.
+    l58_box(screen, 25, 2, 43, 14, false);
+    l58_battery(screen, battery);
     lv_obj_invalidate(canvas);
 }
 #endif

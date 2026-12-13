@@ -103,16 +103,20 @@ static inline void l58_digit(l58_screen s,int cx,int baseline,int n,int size,int
         }
     }
 }
-static inline void l58_left(l58_screen s,l58_slide *a,uint32_t now,
-                            int index,int count,unsigned wpm,unsigned battery,bool linked) {
-    l58_select(a,index,count,now);
-    l58_box(s,0,0,68,18,false);
-    l58_box(s,0,128,68,32,false);
+static inline void l58_battery(l58_screen s, unsigned battery) {
     if(battery>100) battery=100;
     l58_box(s,47,4,16,10,true); l58_box(s,46,5,18,8,true);
     l58_box(s,47,5,16,8,false); l58_box(s,65,7,1,4,true);
     l58_box(s,48,6,(battery*14+50)/100,6,true);
     l58_number(s,33,6,battery,1); l58_glyph(s,40,6,13,1,0);
+}
+
+static inline void l58_left(l58_screen s,l58_slide *a,uint32_t now,
+                            int index,int count,unsigned wpm,unsigned battery,bool linked) {
+    l58_select(a,index,count,now);
+    l58_box(s,0,0,68,18,false);
+    l58_box(s,0,128,68,32,false);
+    l58_battery(s,battery);
     l58_box(s,8,2,1,13,true);
     for(int i=0;i<=3;i++) {
         l58_box(s,8+i,2+i,1,1,true); l58_box(s,8+i,14-i,1,1,true);

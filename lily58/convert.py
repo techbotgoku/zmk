@@ -59,17 +59,17 @@ def powered_frames(gif):
         rgb = gif.convert('RGBA')
         base = Image.new('RGB', gif.size)
         base.paste(rgb, mask=rgb.getchannel('A'))
-        if index == 14:
-            crop = base.crop((222, 192, 382, 452))
-        else:
-            crop = base.crop((202, 120, 402, 444))
+        # Keep the same scale and anchor as the aura frames on both transitions.
+        crop = base.crop((202, 120, 402, 444))
         gray = ImageOps.grayscale(crop).resize((68, 110), Image.Resampling.LANCZOS)
         bits = monochrome(gray.point(lambda v: int(255*(v/255)**0.78)))
         if index == 14:
             # A one-pixel light rim with a dark inner keyline separates
             # the sprite's dark hair, gloves and boots from the background.
             mask = gray.point(lambda v: 255 if v > 22 else 0)
-            mask = mask.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
+            # Pad the closing operation so the rim follows the boots at the bottom.
+            mask = ImageOps.expand(mask, border=2).filter(ImageFilter.MaxFilter(5))
+            mask = ImageOps.crop(mask.filter(ImageFilter.MinFilter(5)), border=2)
             outer = mask.filter(ImageFilter.MaxFilter(3))
             rim = ImageChops.subtract(outer, mask)
             bits.paste(255, mask=rim)

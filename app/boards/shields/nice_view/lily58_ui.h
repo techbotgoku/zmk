@@ -83,6 +83,9 @@ static inline void l58_left(l58_screen s,l58_slide *a,uint32_t now,
         if(dist>352 || (a->count==1 && d)) continue;
         int lift=dist<256?256-dist:0, scale=2+(lift*2+128)/256;
         int digit=(i%a->count+a->count)%a->count+1;
+        // Keep both neighbours visible and let the slide finish before blinking.
+        if (!linked && d == 0 && digit == index + 1 &&
+            ((now - a->epoch) / 500U) % 2U) continue;
         l58_glyph(s,47+d/16-3*scale/2,145-15*lift/256,digit,scale,26);
     }
     l58_box(s,42,152,10,2,true);

@@ -39,6 +39,31 @@ static void paint(l58_screen screen, uint32_t ms) {
              speed, zmk_battery_state_of_charge(), zmk_ble_active_profile_is_connected());
 }
 #else
+#include <zmk/split/bluetooth/peripheral.h>
+
+// Draw after the flip so the link stays upright on both faces of the card.
+static void split_hotspot(l58_screen screen, uint32_t ms, bool linked) {
+    const int cx = 10, cy = 9;
+    const unsigned rings = linked ? 2U : (ms / 360U) % 3U;
+    l58_box(screen, cx-9, cy-7, 19, 15, false);
+    l58_box(screen, cx-1, cy-1, 3, 3, true);
+    for (int side = -1; side <= 1; side += 2) {
+        if (rings >= 1) {
+            for (int y = -3; y <= 3; y++) {
+                int radius = (y == -3 || y == 3) ? 3 : 4;
+                l58_box(screen, cx+side*radius, cy+y, 1, 1, true);
+            }
+        }
+        if (rings >= 2) {
+            for (int y = -5; y <= 5; y++) {
+                int dy = y < 0 ? -y : y;
+                int radius = dy == 5 ? 5 : dy >= 3 ? 6 : 7;
+                l58_box(screen, cx+side*radius, cy+y, 1, 1, true);
+            }
+        }
+    }
+}
+
 static bool card(void *ctx, bool title, int x, int y) {
     uint32_t ms = *(uint32_t *)ctx;
     if (!title) return source_pixel(ms, x, y, 0);
@@ -56,6 +81,7 @@ static bool card(void *ctx, bool title, int x, int y) {
 static void paint(l58_screen screen, uint32_t ms) {
     uint32_t cycle = ms % 6400;
     l58_right(screen, cycle, card, &cycle);
+    split_hotspot(screen, ms, zmk_split_bt_peripheral_is_connected());
 }
 #endif
 

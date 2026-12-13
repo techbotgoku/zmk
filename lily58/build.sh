@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+for image in lily58/*.gif; do
+    if [ -f "$image" ]; then
+        python3 lily58/convert.py
+        break
+    fi
+done
+for half in left right; do
+    west build -p always -s app -d "build-$half" -b nice_nano -- \
+        -DSHIELD="lily58_$half nice_view_adapter nice_view" \
+        -DCONFIG_ZMK_DISPLAY=y -DCONFIG_ZMK_DISPLAY_BLANK_ON_IDLE=y
+    cp "build-$half/zephyr/zmk.uf2" "lily58-$half.uf2"
+done

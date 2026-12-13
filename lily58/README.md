@@ -12,7 +12,7 @@ Upload both new GIFs to this directory. The left side accepts `left.gif`, `dfscb
 
 Run `python3 lily58/convert.py` with Pillow to generate a header per supplied side and a preview PNG. The build script does this automatically when GIFs are present. To keep originals local, commit only the generated lily58_left.h or lily58_right.h in app/boards/shields/nice_view. For a local build with previously generated headers, run the build script directly. The GitHub workflow expects the GIF files.
 
-Each clip uses one bounding box across all frames, uniform scaling and black padding. The left art has 68 × 110 pixels between the status bars. The right gets 68 × 160 pixels. Its 3.8 second playback flips into a two-second #goku card, then returns. The two flips each last 280 ms. No network calls are made by the converter.
+The right animation fills all 68 × 160 pixels. A shot-by-shot crop follows the uploaded 129-frame GIF, keeping the face and attack in view. The sides are cropped, with no letterboxing. The left artwork sits between the status bars. The right screen’s 3.8 second playback flips into a two-second #goku card, then returns. The two flips each last 280 ms. No network calls are made by the converter.
 
 ## Build
 

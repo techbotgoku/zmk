@@ -1,4 +1,4 @@
-"""Convert user GIFs to fixed-framing 1-bit nice!view frames. Requires Pillow."""
+"""Convert user GIFs to portrait 1-bit nice!view frames. Requires Pillow."""
 from pathlib import Path
 from PIL import Image, ImageChops, ImageOps
 from bisect import bisect_right
@@ -7,8 +7,55 @@ import sys
 root = Path(__file__).resolve().parent.parent
 output = root / 'app/boards/shields/nice_view'
 
+# Shot-specific camera for the uploaded 800x600 clip. Positions use the
+# original pixel coordinates. Each crop has a 17:40 aspect ratio.
+def portrait(gif):
+    shots = [
+        (0,400,300,600),(2,375,300,600),(4,380,300,600),(6,370,300,600),
+        (8,365,300,600),(10,360,300,600),(12,360,300,600),(14,360,300,600),
+        (16,360,300,600),(18,360,300,600),(19,350,300,600),
+        (21,325,300,600),(22,335,300,600),(24,410,300,600),(26,355,300,600),
+        (29,350,300,600),(32,380,300,600),(35,420,300,600),(38,410,360,480),
+        (40,350,300,600),(42,395,240,480),(44,405,240,480),(46,410,240,480),
+        (50,334,300,600),(51,334,300,600),(53,362,300,600),
+        (55,385,300,600),(57,342,300,600),(60,330,300,600),(63,220,300,600),
+        (66,194,300,600),(68,194,300,600),(70,470,300,600),(73,508,300,600),
+        (76,415,300,600),(78,375,300,600),(79,218,295,440),
+        (80,192,310,520),(82,192,310,520),(84,172,305,560),(86,148,300,600),
+        (88,128,300,600),(91,128,300,600),(94,146,300,600),(98,202,300,600),
+        (101,202,295,520),(103,206,295,520),(105,202,295,520),
+        (108,300,300,480),(110,306,300,520),(112,325,300,600),
+        (114,365,300,600),(116,365,240,480),(118,365,240,480),
+        (119,415,300,600),(121,410,300,600),(124,378,300,600),(126,387,300,600)
+    ]
+    for index,cx,cy,h in shots:
+        gif.seek(index)
+        w = h*17//40
+        x = max(0,min(800-w,cx-w//2))
+        y = max(0,min(600-h,cy-h//2))
+        rgb = gif.convert('RGB').crop((x,y,x+w,y+h))
+        # Remove the flat slate background without erasing dark outlines.
+        diff = ImageChops.difference(rgb,Image.new('RGB',rgb.size,(50,60,88)))
+        r,g,b = diff.split()
+        matte = ImageChops.lighter(ImageChops.lighter(r,g),b).point(lambda p:255 if p<14 else 0)
+        gray = ImageOps.grayscale(rgb).point(lambda p: int(255*(p/255)**0.84))
+        gray.paste(0,mask=matte)
+        yield monochrome(gray.resize((68,160),Image.Resampling.LANCZOS))
+
+def monochrome(canvas):
+    pattern = (0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5)
+    bits = Image.new('1',canvas.size)
+    pixels = canvas.load()
+    for y in range(canvas.height):
+        for x in range(canvas.width):
+            bits.putpixel((x,y),255 if pixels[x,y]>52+pattern[4*(y%4)+x%4]*11 else 0)
+    return bits
+
 def frames(path, height):
     with Image.open(path) as gif:
+        if height == 160 and gif.size == (800,600) and gif.n_frames == 129:
+            yield from portrait(gif)
+            return
         end, times, crops = 0, [], []
         for i in range(gif.n_frames):
             gif.seek(i)
@@ -30,7 +77,11 @@ def frames(path, height):
         if not crops:
             raise ValueError(f'No foreground detected in {path}')
         x0,y0,x1,y1 = [f(col) for col,f in zip(zip(*crops),(min,min,max,max))]
-        scale = min(66/(x1-x0), (height-2)/(y1-y0))
+        if height == 160:
+            x0,y0,x1,y1 = 0,0,*gif.size
+            scale = max(68/x1,160/y1)
+        else:
+            scale = min(82/(x1-x0),106/(y1-y0))
         size = (max(1,round((x1-x0)*scale)), max(1,round((y1-y0)*scale)))
         count = min(32,max(2,round(end/100))) if gif.n_frames>1 else 1
         print(path, gif.size, 'subject', (x0,y0,x1,y1), 'render', size, 'samples', count)
@@ -49,13 +100,7 @@ def frames(path, height):
                 gray = ImageOps.autocontrast(gray,cutoff=1)
             canvas = Image.new('L',(68,height))
             canvas.paste(gray,((68-size[0])//2,(height-size[1])//2))
-            # Fixed ordered dither avoids moving speckles between frames.
-            pattern = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]
-            bits = Image.new('1',canvas.size)
-            for y in range(height):
-                for x in range(68):
-                    bits.putpixel((x,y),255 if canvas.getpixel((x,y))>55+pattern[4*(y%4)+x%4]*9 else 0)
-            yield bits
+            yield monochrome(canvas)
 
 def encode(path, height, top):
     images = list(frames(path,height))

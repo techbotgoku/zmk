@@ -61,7 +61,7 @@ static void paint(l58_screen screen, uint32_t ms) {
         int row = y;
         if (stage && y < 60) {
             // Lift the crown gradually, anchoring the lower part of the sprite.
-            int rise = 2 + stage + ((phase / 180) & 1);
+            int rise = 1 + stage/2 + ((phase / 180) & 1);
             row += (60-y) * rise / 42;
         }
         for (int x = 0; x < 68; x++) pixel(NULL, x, y, source_pixel(phase, x, row, speed));
@@ -77,7 +77,10 @@ static void paint(l58_screen screen, uint32_t ms) {
 static void split_hotspot(l58_screen screen, uint32_t ms, bool linked) {
     const int cx = 10, cy = 9;
     const unsigned rings = linked ? 2U : (ms / 360U) % 3U;
-    l58_box(screen, cx-9, cy-7, 19, 15, false);
+    for(int y=-7;y<=7;y++) {
+        int inset=(y==7 || y==-7)?3:(y==6 || y==-6)?1:0;
+        l58_box(screen,cx-10+inset,cy+y,21-2*inset,1,false);
+    }
     l58_box(screen, cx-1, cy-1, 3, 3, true);
     for (int side = -1; side <= 1; side += 2) {
         if (rings >= 1) {

@@ -2,6 +2,69 @@
 #include <zephyr/kernel.h>
 #include <lvgl.h>
 #include <zmk/display.h>
+#include <zmk/event_manager.h>
+#include <zmk/events/position_state_changed.h>
+#include <zephyr/sys/atomic.h>
+
+#define TYPING_HOLD_MS 1500U
+
+#if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
+#include <zmk/split/central.h>
+
+// Post from a work item so a full split transport queue cannot stall scanning.
+static void send_display_pulse(struct k_work *work) {
+    ARG_UNUSED(work);
+    struct zmk_behavior_binding binding = {.behavior_dev = "l58pulse"};
+    struct zmk_behavior_binding_event event = {.timestamp = k_uptime_get(),
+        .source = ZMK_POSITION_STATE_CHANGE_SOURCE_LOCAL};
+    zmk_split_central_invoke_behavior(0, &binding, event, true);
+}
+static K_WORK_DEFINE(display_pulse, send_display_pulse);
+static void local_press(void) {
+    static uint32_t last;
+    static bool sent;
+    uint32_t now = k_uptime_get_32();
+    if (!sent || now - last >= 100U) {
+        last = now;
+        sent = true;
+        k_work_submit(&display_pulse);
+    }
+}
+#else
+#include <drivers/behavior.h>
+#include <zmk/behavior.h>
+static atomic_t last_press;
+static atomic_t have_press;
+static void local_press(void) {
+    atomic_set(&last_press, (atomic_val_t)k_uptime_get_32());
+    atomic_set(&have_press, 1);
+}
+static int remote_press(struct zmk_behavior_binding *binding,
+                        struct zmk_behavior_binding_event event) {
+    ARG_UNUSED(binding);
+    ARG_UNUSED(event);
+    local_press();
+    return ZMK_BEHAVIOR_OPAQUE;
+}
+static const struct behavior_driver_api pulse_api = {
+    .binding_pressed = remote_press,
+#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_METADATA)
+    .get_parameter_metadata = zmk_behavior_get_empty_param_metadata,
+#endif
+};
+BEHAVIOR_DT_DEFINE(DT_NODELABEL(l58pulse), NULL, NULL, NULL, NULL, POST_KERNEL,
+                   CONFIG_KERNEL_INIT_PRIORITY_DEFAULT, &pulse_api);
+#endif
+
+static int display_position(const zmk_event_t *eh) {
+    const struct zmk_position_state_changed *p = as_zmk_position_state_changed(eh);
+    if (p && p->state && p->source == ZMK_POSITION_STATE_CHANGE_SOURCE_LOCAL) {
+        local_press();
+    }
+    return ZMK_EV_EVENT_BUBBLE;
+}
+ZMK_LISTENER(lily58_display_keys, display_position);
+ZMK_SUBSCRIPTION(lily58_display_keys, zmk_position_state_changed);
 #include "lily58_ui.h"
 #include "lily58_art.h"
 
@@ -131,16 +194,34 @@ static bool card(void *ctx, bool title, int x, int y) {
     return label[y-69][(x-2)/8] & (128 >> ((x-2)%8));
 }
 static void paint(l58_screen screen, uint32_t ms) {
-    uint32_t cycle = ms % 6400;
+    static uint32_t began;
+    static bool playing;
+    uint32_t pressed_at = (uint32_t)atomic_get(&last_press);
+    bool active = atomic_get(&have_press) &&
+                  (k_uptime_get_32() - pressed_at) < TYPING_HOLD_MS;
+    if (active && !playing) began = ms;
+    playing = active;
+    // The middle of the fully open title interval is the resting face.
+    uint32_t cycle = active ? (ms - began) % 6400U : 5000U;
+    bool linked = zmk_split_bt_peripheral_is_connected();
+    static bool title_drawn;
+    static unsigned last_rings;
+    unsigned rings = linked ? 2U : (ms/360U)%3U;
+    if (!active && title_drawn && rings == last_rings) return;
+    title_drawn = !active;
+    last_rings = rings;
     l58_right(screen, cycle, card, &cycle);
-    split_hotspot(screen, ms, zmk_split_bt_peripheral_is_connected());
+    split_hotspot(screen, ms, linked);
+    lv_obj_invalidate(canvas);
 }
 #endif
 
 static void redraw(lv_timer_t *timer) {
     ARG_UNUSED(timer);
     paint((l58_screen){.put = pixel}, k_uptime_get_32() - start_ms);
+#if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
     lv_obj_invalidate(canvas);
+#endif
 }
 
 lv_obj_t *zmk_display_status_screen(void) {

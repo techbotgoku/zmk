@@ -17,3 +17,5 @@ The right animation fills all 68 × 160 pixels. A shot-by-shot crop follows the 
 ## Build
 
 In a fresh clone with the ZMK development environment, run `west init -l app`, `west update` and `west zephyr-export` once. With Pillow installed in the Python environment, run `sh lily58/build.sh`. Each half has its own UF2. Check controller revision and display wiring before flashing. This build uses the standard adapter, without custom CS pin overrides.
+
+The right display starts on #goku. A keypress on either half starts playback. The last press holds it open for 1.5 seconds. Continued typing keeps the two-second title flip in the loop. Both halves must use this firmware. The right display remains visible until keyboard sleep or power-off.

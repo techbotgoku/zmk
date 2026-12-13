@@ -20,3 +20,10 @@
         , <&pro_micro 19 GPIO_ACTIVE_HIGH>
         ;
 };
+
+/ {
+    l58pulse: l58pulse {
+        compatible = "zmk,behavior-lily58-pulse";
+        #binding-cells = <0>;
+    };
+};

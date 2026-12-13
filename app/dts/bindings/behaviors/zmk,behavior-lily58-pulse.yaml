@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+description: Notify the Lily58 peripheral display of a key press on the central half
+compatible: "zmk,behavior-lily58-pulse"
+include: zero_param.yaml

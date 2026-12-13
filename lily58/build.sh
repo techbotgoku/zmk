@@ -16,8 +16,10 @@ for half in left right; do
     fi
 done
 for half in left right; do
+    blank=y
+    if [ "$half" = right ]; then blank=n; fi
     west build -p always -s app -d "build-$half" -b nice_nano -- \
         -DSHIELD="lily58_$half nice_view_adapter nice_view" \
-        -DCONFIG_ZMK_DISPLAY=y -DCONFIG_ZMK_DISPLAY_BLANK_ON_IDLE=y
+        -DCONFIG_ZMK_DISPLAY=y -DCONFIG_ZMK_DISPLAY_BLANK_ON_IDLE="$blank"
     cp "build-$half/zephyr/zmk.uf2" "lily58-$half.uf2"
 done

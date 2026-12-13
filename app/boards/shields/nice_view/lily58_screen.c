@@ -8,6 +8,20 @@
 
 #define TYPING_HOLD_MS 1500U
 
+static atomic_t last_press;
+static atomic_t have_press;
+
+static void note_press(void) {
+    atomic_set(&last_press, (atomic_val_t)k_uptime_get_32());
+    atomic_set(&have_press, 1);
+}
+
+static bool typing_active(void) {
+    if (!atomic_get(&have_press)) return false;
+    uint32_t pressed_at = (uint32_t)atomic_get(&last_press);
+    return (k_uptime_get_32() - pressed_at) < TYPING_HOLD_MS;
+}
+
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
 #include <zmk/split/central.h>
 
@@ -20,7 +34,7 @@ static void send_display_pulse(struct k_work *work) {
     zmk_split_central_invoke_behavior(0, &binding, event, true);
 }
 static K_WORK_DEFINE(display_pulse, send_display_pulse);
-static void local_press(void) {
+static void notify_right(void) {
     static uint32_t last;
     static bool sent;
     uint32_t now = k_uptime_get_32();
@@ -33,17 +47,11 @@ static void local_press(void) {
 #else
 #include <drivers/behavior.h>
 #include <zmk/behavior.h>
-static atomic_t last_press;
-static atomic_t have_press;
-static void local_press(void) {
-    atomic_set(&last_press, (atomic_val_t)k_uptime_get_32());
-    atomic_set(&have_press, 1);
-}
 static int remote_press(struct zmk_behavior_binding *binding,
                         struct zmk_behavior_binding_event event) {
     ARG_UNUSED(binding);
     ARG_UNUSED(event);
-    local_press();
+    note_press();
     return ZMK_BEHAVIOR_OPAQUE;
 }
 static const struct behavior_driver_api pulse_api = {
@@ -58,8 +66,13 @@ BEHAVIOR_DT_DEFINE(DT_NODELABEL(l58pulse), NULL, NULL, NULL, NULL, POST_KERNEL,
 
 static int display_position(const zmk_event_t *eh) {
     const struct zmk_position_state_changed *p = as_zmk_position_state_changed(eh);
-    if (p && p->state && p->source == ZMK_POSITION_STATE_CHANGE_SOURCE_LOCAL) {
-        local_press();
+    if (p && p->state) {
+        // The central sees both local and forwarded positions. Only send
+        // the pulse for a local press, since the right sees its own keys.
+        note_press();
+#if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
+        if (p->source == ZMK_POSITION_STATE_CHANGE_SOURCE_LOCAL) notify_right();
+#endif
     }
     return ZMK_EV_EVENT_BUBBLE;
 }
@@ -75,7 +88,8 @@ static uint32_t start_ms;
 
 static void pixel(void *ctx, int x, int y, bool white) {
     ARG_UNUSED(ctx);
-    frame[x * stride + 159 - y] = white ? 255 : 0;
+    // This nice!view output path drives a lit foreground with zero.
+    frame[x * stride + 159 - y] = white ? 0 : 255;
 }
 
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
@@ -117,8 +131,16 @@ static void energy(l58_screen s, unsigned stage, uint32_t tick) {
 
 static void paint(l58_screen screen, uint32_t ms) {
     unsigned speed = zmk_wpm_get_state();
+    bool active = typing_active();
     unsigned stage = (speed >= 20) + (speed >= 40) + (speed >= 60) + (speed >= 80);
-    phase += MIN(ms - prev_ms, 100U) * (100 + 25 * stage) / 100;
+    if (active) {
+        phase += MIN(ms - prev_ms, 100U) * (100 + 25 * stage) / 100;
+    } else {
+        // WPM decays more slowly than key activity. Keep the first pose
+        // completely still, including the crown and particle effects.
+        phase = 0;
+        stage = 0;
+    }
     prev_ms = ms;
     for (int y = 18; y < 128; y++) {
         int row = y;
@@ -129,7 +151,7 @@ static void paint(l58_screen screen, uint32_t ms) {
         }
         for (int x = 0; x < 68; x++) pixel(NULL, x, y, source_pixel(phase, x, row, speed));
     }
-    energy(screen, stage, phase);
+    if (active) energy(screen, stage, phase);
     l58_left(screen, &slide, ms, zmk_ble_active_profile_index(), ZMK_BLE_PROFILE_COUNT,
              speed, zmk_battery_state_of_charge(), zmk_ble_active_profile_is_connected());
 }
@@ -196,9 +218,7 @@ static bool card(void *ctx, bool title, int x, int y) {
 static void paint(l58_screen screen, uint32_t ms) {
     static uint32_t began;
     static bool playing;
-    uint32_t pressed_at = (uint32_t)atomic_get(&last_press);
-    bool active = atomic_get(&have_press) &&
-                  (k_uptime_get_32() - pressed_at) < TYPING_HOLD_MS;
+    bool active = typing_active();
     if (active && !playing) began = ms;
     playing = active;
     // The middle of the fully open title interval is the resting face.

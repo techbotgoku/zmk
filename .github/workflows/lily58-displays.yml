@@ -1,0 +1,33 @@
+name: Lily58 nice!view
+on:
+  workflow_dispatch:
+  push:
+    branches: [lily58-niceview-slider]
+    paths:
+      - 'lily58/**'
+      - 'app/boards/shields/nice_view/**'
+      - 'app/boards/shields/lily58/**'
+      - '.github/workflows/lily58-displays.yml'
+permissions:
+  contents: read
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    container: zmkfirmware/zmk-build-arm:stable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: west init -l app
+      - run: west update --fetch-opt=--filter=tree:0
+      - run: west zephyr-export
+      - if: hashFiles('lily58/*.gif') != ''
+        run: python3 -m pip install Pillow
+      - run: sh lily58/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lily58-niceview
+          path: |
+            lily58-*.uf2
+            lily58/*.preview.png
+          if-no-files-found: error
